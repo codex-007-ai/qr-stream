@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#0a0a1a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>QR Stream — Transfer Anything Offline</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📡</text></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <!-- Particle Canvas Background -->
+  <canvas id="particles"></canvas>
+
+  <!-- ========== HOME SCREEN ========== -->
+  <div id="home-screen" class="screen active">
+    <div class="home-container">
+      <div class="logo-section">
+        <div class="logo-ring">
+          <div class="logo-inner">
+            <span class="logo-icon">📡</span>
+          </div>
+        </div>
+        <h1 class="app-title">QR <span class="accent">Stream</span></h1>
+        <p class="app-tagline">Transfer Anything Offline Using Nothing But QR Codes</p>
+      </div>
+
+      <div class="home-buttons">
+        <button class="btn btn-primary btn-glow" id="btn-send" onclick="switchScreen('sender')">
+          <span class="btn-icon">📤</span>
+          <span>Send File</span>
+        </button>
+        <button class="btn btn-secondary btn-glow" id="btn-receive" onclick="switchScreen('receiver')">
+          <span class="btn-icon">📥</span>
+          <span>Receive File</span>
+        </button>
+        <button class="btn btn-ghost" id="btn-about" onclick="switchScreen('about')">
+          <span class="btn-icon">ℹ️</span>
+          <span>About</span>
+        </button>
+      </div>
+
+      <div class="status-bar">
+        <div class="status-item" id="status-offline">
+          <span class="status-dot green"></span>
+          <span>Offline Ready</span>
+        </div>
+        <div class="status-item" id="status-camera">
+          <span class="status-dot yellow"></span>
+          <span>Camera: Checking</span>
+        </div>
+        <div class="status-item" id="status-storage">
+          <span class="status-dot yellow"></span>
+          <span>Storage: Checking</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== SENDER SCREEN ========== -->
+  <div id="sender-screen" class="screen">
+    <div class="topbar">
+      <button class="back-btn" onclick="switchScreen('home')">← Back</button>
+      <span class="topbar-title">Sender</span>
+      <span class="session-badge" id="sender-session">—</span>
+    </div>
+
+    <!-- Step 1: File Upload -->
+    <div id="sender-upload" class="sender-step active">
+      <div class="upload-zone glass-card" id="upload-zone">
+        <div class="upload-icon">📁</div>
+        <h2>Drop a File Here</h2>
+        <p>or tap to select</p>
+        <input type="file" id="file-input" hidden>
+        <button class="btn btn-primary" onclick="document.getElementById('file-input').click()">Choose File</button>
+      </div>
+
+      <div id="file-preview" class="glass-card hidden">
+        <div class="file-info">
+          <span class="file-icon" id="preview-icon">📄</span>
+          <div class="file-details">
+            <h3 id="preview-name">file.txt</h3>
+            <p id="preview-type">text/plain</p>
+            <p id="preview-size">0 KB</p>
+          </div>
+        </div>
+        <div class="file-actions">
+          <button class="btn btn-secondary" onclick="clearFile()">Remove</button>
+          <button class="btn btn-primary" onclick="prepareTransfer()">Prepare Transfer →</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 2: Transfer Settings -->
+    <div id="sender-settings" class="sender-step">
+      <div class="glass-card">
+        <h3>Transfer Settings</h3>
+        <div class="setting-row">
+          <label>Chunk Size</label>
+          <select id="chunk-size-select">
+            <option value="256">256 B</option>
+            <option value="512">512 B</option>
+            <option value="1024" selected>1024 B</option>
+            <option value="2048">2048 B</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <label>Speed (FPS)</label>
+          <select id="fps-select">
+            <option value="1">1 FPS</option>
+            <option value="2">2 FPS</option>
+            <option value="5" selected>5 FPS</option>
+            <option value="10">10 FPS</option>
+            <option value="20">20 FPS</option>
+          </select>
+        </div>
+        <div class="setting-row">
+          <label>QR Size</label>
+          <select id="qr-size-select">
+            <option value="small">Small</option>
+            <option value="medium" selected>Medium</option>
+            <option value="large">Large</option>
+            <option value="fullscreen">Fullscreen</option>
+          </select>
+        </div>
+        <div class="transfer-summary" id="transfer-summary"></div>
+        <button class="btn btn-primary btn-glow full-width" onclick="startStreaming()">
+          ▶ Start Streaming QR Codes
+        </button>
+      </div>
+    </div>
+
+    <!-- Step 3: Streaming -->
+    <div id="sender-streaming" class="sender-step">
+      <div id="qr-container" class="qr-container">
+        <canvas id="qr-canvas"></canvas>
+      </div>
+
+      <div class="streaming-dashboard glass-card">
+        <div class="progress-ring-container">
+          <svg class="progress-ring" viewBox="0 0 120 120">
+            <circle class="progress-ring-bg" cx="60" cy="60" r="54"/>
+            <circle class="progress-ring-fill" id="progress-ring-fill" cx="60" cy="60" r="54"/>
+          </svg>
+          <span class="progress-percent" id="stream-percent">0%</span>
+        </div>
+
+        <div class="stream-stats">
+          <div class="stat-item">
+            <span class="stat-label">Chunk</span>
+            <span class="stat-value" id="stream-chunk">0 / 0</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Speed</span>
+            <span class="stat-value" id="stream-fps">5 FPS</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">ETA</span>
+            <span class="stat-value" id="stream-eta">—</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Session</span>
+            <span class="stat-value" id="stream-session">—</span>
+          </div>
+        </div>
+
+        <div class="stream-controls">
+          <button class="btn btn-secondary" id="btn-pause" onclick="togglePause()">⏸ Pause</button>
+          <button class="btn btn-danger" onclick="stopStreaming()">⏹ Stop</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 4: Complete -->
+    <div id="sender-complete" class="sender-step">
+      <div class="celebration">
+        <div class="celebration-icon">✅</div>
+        <h2>Transfer Complete!</h2>
+        <p>All chunks have been streamed.</p>
+        <div class="final-stats glass-card" id="final-stats"></div>
+        <button class="btn btn-primary" onclick="resetSender()">Send Another File</button>
+        <button class="btn btn-ghost" onclick="switchScreen('home')">Home</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== RECEIVER SCREEN ========== -->
+  <div id="receiver-screen" class="screen">
+    <div class="topbar">
+      <button class="back-btn" onclick="stopReceiver(); switchScreen('home')">← Back</button>
+      <span class="topbar-title">Receiver</span>
+      <span class="session-badge" id="receiver-session-display">—</span>
+    </div>
+
+    <!-- Step 1: Camera Setup -->
+    <div id="receiver-setup" class="receiver-step active">
+      <div class="glass-card">
+        <h2>Ready to Receive</h2>
+        <p>Point your camera at the sender's screen displaying QR codes.</p>
+        <div class="manual-session">
+          <input type="text" id="manual-session-input" placeholder="Enter session ID (optional)" maxlength="8">
+          <button class="btn btn-secondary" onclick="startReceiver()">Start Camera</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Step 2: Scanning -->
+    <div id="receiver-scanning" class="receiver-step">
+      <div class="camera-container">
+        <video id="camera-video" autoplay playsinline></video>
+        <canvas id="scan-canvas" hidden></canvas>
+        <div class="scan-overlay">
+          <div class="scan-frame"></div>
+          <div class="scan-line"></div>
+        </div>
+        <div class="scan-status" id="scan-status">Scanning...</div>
+      </div>
+
+      <div class="receiver-dashboard glass-card">
+        <div class="receiver-stats-grid">
+          <div class="stat-item">
+            <span class="stat-label">Session</span>
+            <span class="stat-value" id="recv-session">—</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Chunks</span>
+            <span class="stat-value" id="recv-chunks">0 / 0</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Missing</span>
+            <span class="stat-value" id="recv-missing">0</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Progress</span>
+            <span class="stat-value" id="recv-progress">0%</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Rate</span>
+            <span class="stat-value" id="recv-rate">0 ch/s</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Quality</span>
+            <span class="stat-value" id="recv-quality">—</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Duplicates</span>
+            <span class="stat-value" id="recv-dupes">0</span>
+          </div>
+          <div class="stat-item">
+            <span class="stat-label">Corrupted</span>
+            <span class="stat-value" id="recv-corrupted">0</span>
+          </div>
+        </div>
+
+        <div class="chunk-visual" id="chunk-visual"></div>
+      </div>
+    </div>
+
+    <!-- Step 3: Complete -->
+    <div id="receiver-complete" class="receiver-step">
+      <div class="celebration">
+        <div class="celebration-icon">📦</div>
+        <h2>File Received!</h2>
+        <div class="received-file-info glass-card" id="received-file-info"></div>
+        <div class="received-actions">
+          <button class="btn btn-primary btn-glow" id="btn-download" onclick="downloadFile()">⬇ Download</button>
+          <button class="btn btn-secondary" id="btn-preview" onclick="previewFile()">👁 Preview</button>
+          <button class="btn btn-ghost" onclick="resetReceiver()">Receive Another</button>
+          <button class="btn btn-ghost" onclick="switchScreen('home')">Home</button>
+        </div>
+        <div class="transfer-stats glass-card" id="transfer-stats"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== ABOUT SCREEN ========== -->
+  <div id="about-screen" class="screen">
+    <div class="topbar">
+      <button class="back-btn" onclick="switchScreen('home')">← Back</button>
+      <span class="topbar-title">About</span>
+      <span></span>
+    </div>
+    <div class="about-content">
+      <div class="glass-card">
+        <h2>📡 QR Stream</h2>
+        <p class="about-version">Version 1.0.0</p>
+        <p>Transfer files between devices using nothing but QR codes. No internet. No server. No Bluetooth. No WiFi. Just your camera and screen.</p>
+      </div>
+      <div class="glass-card">
+        <h3>How It Works</h3>
+        <ol>
+          <li><strong>Sender</strong> converts a file into Base64 chunks</li>
+          <li>Each chunk is encoded into a QR code</li>
+          <li>QR codes are displayed in rapid sequence</li>
+          <li><strong>Receiver</strong> scans with camera, reassembles chunks</li>
+          <li>Original file is reconstructed and ready for download</li>
+        </ol>
+      </div>
+      <div class="glass-card">
+        <h3>Security</h3>
+        <p>Everything stays on your devices. No data is ever uploaded to any server. SHA-256 checksums verify data integrity. Session IDs isolate transfers.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- QR Code Generator Library (inline) -->
+  <script src="qr-generator.js"></script>
+  <!-- jsQR Fallback for browsers without BarcodeDetector -->
+  <script src="jsqr-fallback.js"></script>
+  <!-- Main Application -->
+  <script src="script.js"></script>
+</body>
+</html>
